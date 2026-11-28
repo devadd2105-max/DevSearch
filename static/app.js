@@ -1,6 +1,12 @@
 const $ = (id) => document.getElementById(id);
+const TYPES = ["Systematic review", "Review or survey", "Experimental study",
+  "Observational study", "Thesis", "Other research"];
+const PAGE = 10;
 let results = [];
+let visible = PAGE;
 let latest = 0;
+let controller = null;
+let lastQuery = "";
 
 // textContent only: paper data is never treated as HTML.
 function el(tag, text, className) {
@@ -10,51 +16,219 @@ function el(tag, text, className) {
   return node;
 }
 
-function card(paper) {
-  const item = el("li");
-  const heading = el("h2");
-  const link = el("a", paper.title);
-  if (paper.url) { link.href = paper.url; link.target = "_blank"; link.rel = "noopener noreferrer"; }
-  heading.append(link);
+function citation(p) {
+  const authors = p.authors.length > 6 ? `${p.authors.slice(0, 6).join(", ")}, et al.` : p.authors.join(", ");
+  const parts = [authors, p.year ? `(${p.year})` : "", p.title, p.venue, p.url];
+  return parts.filter(Boolean).map((s) => s.replace(/\.$/, "")).join(". ");
+}
 
-  const names = paper.authors.slice(0, 3).join(", ") + (paper.authors.length > 3 ? " et al." : "");
-  const meta = [names, paper.year, paper.venue, `${paper.citations} citations`].filter(Boolean).join(" · ");
+function card(p) {
+  const item = el("li", "", "paper");
+  item.dataset.type = p.study_type;
 
-  const badges = el("div", "", "badges");
-  const warn = !paper.status.startsWith("Published");
-  badges.append(el("span", paper.study_type, "badge"), el("span", paper.status, warn ? "badge warn" : "badge ok"));
+  const labels = el("p", "", "labels");
+  const published = p.status.startsWith("Published");
+  labels.append(el("span", p.study_type, "kind"), el("span", p.status, published ? "status" : "status caution"));
 
-  item.append(heading, el("p", meta, "meta"), badges);
-  if (paper.evidence) item.append(el("blockquote", paper.evidence));
+  const heading = el("h3");
+  if (p.url) {
+    const link = el("a", p.title);
+    link.href = p.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    heading.append(link);
+  } else {
+    heading.textContent = p.title;
+  }
+
+  const meta = el("p", "", "meta");
+  const names = p.authors.slice(0, 3).join(", ") + (p.authors.length > 3 ? " and others" : "");
+  for (const value of [names, p.year, p.venue, `${p.citations.toLocaleString()} citation${p.citations === 1 ? "" : "s"}`]) {
+    if (value) meta.append(el("span", String(value)));
+  }
+
+  item.append(labels, heading, meta);
+  if (p.evidence) {
+    const quote = el("figure");
+    quote.append(el("figcaption", "Closest sentence in the abstract"), el("blockquote", p.evidence));
+    item.append(quote);
+  }
+
+  const copy = el("button", "Copy citation", "copy");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(citation(p));
+      copy.textContent = "Citation copied";
+    } catch {
+      copy.textContent = "Could not copy";
+    }
+    setTimeout(() => { copy.textContent = "Copy citation"; }, 2000);
+  });
+  item.append(copy);
   return item;
 }
 
-function render() {
+function filtered() {
   const type = $("type").value;
-  const shown = results.filter((p) =>
-    (!type || p.study_type === type) && (!$("published").checked || p.status.startsWith("Published")));
-  $("results").replaceChildren(...shown.map(card));
-  $("message").textContent = shown.length
-    ? `${shown.length} results`
-    : "No research source found for this search. Try other words or remove a filter.";
+  const span = Number($("since").value);
+  const from = span ? new Date().getFullYear() - span + 1 : 0;
+  const sort = $("sort").value;
+  return results
+    .filter((p) => (!type || p.study_type === type)
+      && (!from || (p.year || 0) >= from)
+      && (!$("published").checked || p.status.startsWith("Published")))
+    .sort((a, b) => (b[sort] || 0) - (a[sort] || 0));
 }
 
-async function search(query) {
-  const ticket = ++latest;
-  results = [];
-  $("results").replaceChildren();
-  $("message").textContent = "Searching...";
-  try {
-    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-    const data = await response.json();
-    if (ticket !== latest) return;
-    if (!response.ok) { $("message").textContent = data.error; return; }
-    results = data.results;
-    render();
-  } catch {
-    if (ticket === latest) $("message").textContent = "DevSearch could not complete the search.";
+function showNotice(text, label, action) {
+  $("notice").hidden = !text;
+  $("notice-text").textContent = text;
+  $("notice-action").textContent = label || "";
+  $("notice-action").hidden = !label;
+  $("notice-action").onclick = action || null;
+}
+
+function resetFilters() {
+  $("type").value = "";
+  $("since").value = "";
+  $("sort").value = "score";
+  $("published").checked = false;
+}
+
+// The bar shows the mix of evidence in the whole result set and doubles as a filter.
+function drawMix() {
+  const buttons = TYPES.map((type) => [type, results.filter((p) => p.study_type === type).length])
+    .filter(([, n]) => n)
+    .map(([type, n]) => {
+      const button = el("button");
+      button.type = "button";
+      button.dataset.type = type;
+      button.setAttribute("aria-pressed", String($("type").value === type));
+      button.style.flexGrow = n;
+      button.append(el("b", String(n)), el("span", type));
+      button.addEventListener("click", () => {
+        $("type").value = $("type").value === type ? "" : type;
+        update();
+        $("mix").querySelector(`[data-type="${type}"]`).focus();
+      });
+      return button;
+    });
+  $("mix").replaceChildren(...buttons);
+}
+
+function render() {
+  const shown = filtered();
+  drawMix();
+  $("results").replaceChildren(...shown.slice(0, visible).map(card));
+  $("more").hidden = shown.length <= visible;
+  const noun = results.length === 1 ? "result" : "results";
+  $("count").textContent = shown.length === results.length
+    ? `${results.length} ${noun} for “${lastQuery}”`
+    : `${shown.length} of ${results.length} ${noun} for “${lastQuery}”`;
+  $("controls").hidden = !results.length;
+  if (!results.length) {
+    showNotice("No cybersecurity research found for this search. Try broader words or check the spelling.");
+  } else if (!shown.length) {
+    showNotice("No results match these filters.", "Clear filters", () => { resetFilters(); update(); });
+  } else {
+    showNotice("");
   }
 }
 
-$("form").addEventListener("submit", (event) => { event.preventDefault(); search($("q").value); });
-for (const id of ["type", "published"]) $(id).addEventListener("change", () => results.length && render());
+function update() {
+  visible = PAGE;
+  render();
+}
+
+function setBusy(busy) {
+  $("results").setAttribute("aria-busy", String(busy));
+  $("results").replaceChildren(...(busy ? [0, 1, 2].map(() => el("li", "", "paper skeleton")) : []));
+}
+
+function showHome() {
+  latest++;
+  controller?.abort();
+  results = [];
+  $("q").value = "";
+  document.body.classList.remove("searched");
+  $("intro").hidden = false;
+  $("output").hidden = true;
+  document.title = "DevSearch: cybersecurity evidence search";
+}
+
+async function search(raw, remember = true) {
+  const query = raw.trim().replace(/\s+/g, " ");
+  $("q").value = query;
+  const ticket = ++latest;
+  controller?.abort();
+  controller = new AbortController();
+  results = [];
+  lastQuery = query;
+  resetFilters();
+  document.body.classList.add("searched");
+  $("intro").hidden = true;
+  $("output").hidden = false;
+  $("controls").hidden = true;
+  $("more").hidden = true;
+  $("mix").replaceChildren();
+  showNotice("");
+  setBusy(true);
+  $("count").textContent = "Searching...";
+  document.title = `${query} - DevSearch`;
+  if (remember) history.pushState(null, "", `?q=${encodeURIComponent(query)}`);
+
+  const fail = (message) => {
+    setBusy(false);
+    $("count").textContent = "Search did not finish";
+    showNotice(message, "Try again", () => search(query, false));
+  };
+
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+    const data = await response.json();
+    if (ticket !== latest) return;
+    if (!response.ok) return fail(data.error);
+    results = data.results;
+    setBusy(false);
+    update();
+  } catch {
+    if (ticket === latest) fail("DevSearch could not complete the search. Check that the server is still running.");
+  }
+}
+
+function fromAddress() {
+  const query = new URLSearchParams(location.search).get("q");
+  if (query && query.trim().length >= 3) search(query.slice(0, 200), false);
+  else showHome();
+}
+
+for (const type of TYPES) $("type").append(el("option", type));
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if ($("q").value.trim().length < 3) {
+    $("q").setCustomValidity("Enter at least 3 characters.");
+    $("q").reportValidity();
+    return;
+  }
+  search($("q").value);
+});
+$("q").addEventListener("input", () => $("q").setCustomValidity(""));
+$("examples").addEventListener("click", (event) => {
+  if (event.target.tagName === "BUTTON") search(event.target.textContent);
+});
+for (const id of ["type", "since", "sort", "published"]) $(id).addEventListener("change", update);
+$("more").addEventListener("click", () => {
+  const first = visible;
+  visible += PAGE;
+  render();
+  $("results").children[first]?.querySelector("a, button")?.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "/" && !event.ctrlKey && !event.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) {
+    event.preventDefault();
+    $("q").focus();
+  }
+});
+window.addEventListener("popstate", fromAddress);
+fromAddress();

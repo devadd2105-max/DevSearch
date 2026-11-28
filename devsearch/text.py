@@ -16,7 +16,13 @@ def tokenize(text):
 
 def rebuild_abstract(inverted_index):
     """OpenAlex stores abstracts as {word: [positions]}. Put the words back in order."""
-    if not inverted_index:
+    if not isinstance(inverted_index, dict):
         return ""
-    placed = [(pos, word) for word, positions in inverted_index.items() for pos in positions]
-    return " ".join(word for _, word in sorted(placed))
+    placed = [
+        (position, word)
+        for word, positions in inverted_index.items()
+        if isinstance(positions, list)
+        for position in positions
+        if isinstance(position, int)
+    ]
+    return " ".join(str(word) for _, word in sorted(placed, key=lambda pair: pair[0]))

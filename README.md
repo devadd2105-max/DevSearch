@@ -29,6 +29,12 @@ Never put the key in the code or commit it to GitHub.
 3. Re-ranks them: 65% BM25 (written from scratch), 25% OpenAlex order, 10% citations.
 4. Labels evidence type and publication status, and quotes one abstract sentence.
 
+## Testing
+
+- Unit and fuzz tests: `python -m unittest discover -s tests -t .` (includes 500 randomly damaged records)
+- The server caches results for an hour, merges identical simultaneous searches and allows
+  30 searches per visitor per minute.
+
 ## Limits
 
 - Labels come from keyword rules and can be wrong.
@@ -43,4 +49,4 @@ Never put the key in the code or commit it to GitHub.
 - [ ] Semantic search with embeddings
 - [ ] Trained study-type classifier to replace the keyword rules
 - [ ] Claim checker: supports, disputes or unclear
-- [ ] Deploy with a production server and rate limiting
+- [ ] Deploy with a production server (the built-in Flask server is for local use)

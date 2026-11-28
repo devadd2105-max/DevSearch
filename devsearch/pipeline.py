@@ -1,4 +1,5 @@
 """Turn raw OpenAlex records into ranked, labelled results."""
+import html
 import re
 
 from .labels import is_cybersecurity, is_retracted, publication_status, study_type
@@ -16,29 +17,51 @@ def best_sentence(query, abstract):
     return best if len(best) <= 320 else best[:317].rsplit(" ", 1)[0] + "..."
 
 
+def as_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def as_text(value):
+    return value if isinstance(value, str) else ""
+
+
+def dicts(value):
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def clean(value):
+    """Plain text from a title that may contain HTML tags or entities."""
+    without_tags = re.sub(r"</?[a-zA-Z][^<>]*>", "", html.unescape(as_text(value)))
+    return " ".join(without_tags.split())
+
+
 def safe_url(*candidates):
-    return next((u for u in candidates if u and u.startswith(("https://", "http://"))), "")
+    return next((u for u in map(as_text, candidates) if u.startswith(("https://", "http://"))), "")
 
 
 def to_paper(work):
     """Return a clean paper, or None if it should not be shown."""
-    title = re.sub(r"<[^>]+>", "", work.get("title") or "").strip()
-    if not title or is_retracted(work) or work.get("is_paratext"):
+    work = as_dict(work)
+    title = clean(work.get("title"))
+    if not title or is_retracted({**work, "title": title}) or work.get("is_paratext"):
         return None
-    abstract = rebuild_abstract(work.get("abstract_inverted_index"))
-    topics = [t.get("display_name") or "" for t in work.get("topics") or []]
+    location = as_dict(work.get("primary_location"))
+    source = as_dict(location.get("source"))
+    work = {**work, "primary_location": {**location, "source": source}}
+    abstract = clean(rebuild_abstract(work.get("abstract_inverted_index")))
+    topics = [as_text(t.get("display_name")) for t in dicts(work.get("topics"))]
     if not is_cybersecurity(title, abstract, topics):
         return None
-    location = work.get("primary_location") or {}
-    authors = [(a.get("author") or {}).get("display_name") for a in work.get("authorships") or []]
+    authors = [clean(as_dict(a.get("author")).get("display_name")) for a in dicts(work.get("authorships"))]
+    year, citations = work.get("publication_year"), work.get("cited_by_count")
     return {
         "title": title,
         "abstract": abstract,
         "authors": [a for a in authors if a],
-        "year": work.get("publication_year"),
-        "venue": (location.get("source") or {}).get("display_name") or "",
+        "year": year if isinstance(year, int) else None,
+        "venue": clean(source.get("display_name")),
         "url": safe_url(work.get("doi"), location.get("landing_page_url"), work.get("id")),
-        "citations": work.get("cited_by_count") or 0,
+        "citations": citations if isinstance(citations, int) and citations > 0 else 0,
         "study_type": study_type(work.get("type"), title, abstract),
         "status": publication_status(work),
     }
@@ -46,11 +69,12 @@ def to_paper(work):
 
 def process(query, works):
     seen, papers = set(), []
-    for work in works:
+    for work in works if isinstance(works, list) else []:
         paper = to_paper(work)
         if not paper:
             continue
-        key = " ".join(tokenize(paper["title"]))  # same title = same paper
+        # Same title means same paper. Non-Latin titles fall back to the exact text.
+        key = " ".join(tokenize(paper["title"])) or paper["title"].casefold()
         if key in seen:
             continue
         seen.add(key)
