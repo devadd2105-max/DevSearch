@@ -4,7 +4,7 @@
   --bg: #ffffff; --soft: #f1f3f7; --ink: #1c1f24; --muted: #545b66; --line: #dde1e8;
   --link: #1a3fbf; --visited: #5b2a96; --accent: #2747d9; --accent-ink: #ffffff; --caution: #8a4b00;
   --lift: 0 2px 10px rgb(20 33 61 / .13);
-  --sys: #0b7264; --rev: #20609f; --exp: #6b46c1; --obs: #9c3b61; --the: #7d5710; --oth: #566073;
+  --sys: #0b7264; --rev: #20609f; --exp: #6b46c1; --obs: #9c3b61; --the: #7d5710; --pro: #8a3fa0; --oth: #566073;
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --column: 41rem; --left: clamp(5rem, 14vw, 12rem);
 }
@@ -13,13 +13,14 @@
     --bg: #17191d; --soft: #24272e; --ink: #e6e8ec; --muted: #a7aeba; --line: #353a44;
     --link: #9db4ff; --visited: #c5a3f5; --accent: #9db4ff; --accent-ink: #11131a; --caution: #f0b45a;
     --lift: 0 2px 10px rgb(0 0 0 / .45);
-    --sys: #5bd0bc; --rev: #84bdf5; --exp: #bda5f8; --obs: #f29cbb; --the: #e2ba66; --oth: #a9b2c3;
+    --sys: #5bd0bc; --rev: #84bdf5; --exp: #bda5f8; --obs: #f29cbb; --the: #e2ba66; --pro: #de9cf0; --oth: #a9b2c3;
   }
 }
 [data-type="Systematic review"] { --tone: var(--sys); }
 [data-type="Review or survey"] { --tone: var(--rev); }
 [data-type="Experimental study"] { --tone: var(--exp); }
 [data-type="Observational study"] { --tone: var(--obs); }
+[data-type="Proposed method"] { --tone: var(--pro); }
 [data-type="Thesis"] { --tone: var(--the); }
 [data-type="Other research"] { --tone: var(--oth); }
 

@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const TYPES = ["Systematic review", "Review or survey", "Experimental study",
-  "Observational study", "Thesis", "Other research"];
+  "Observational study", "Proposed method", "Thesis", "Other research"];
 const PAGE = 10;
 let results = [];
 let visible = PAGE;

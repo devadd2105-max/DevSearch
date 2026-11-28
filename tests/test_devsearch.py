@@ -97,6 +97,11 @@ class LabelTests(unittest.TestCase):
             ("article", "Passwords", "We interviewed users.", "Observational study"),
             ("article", "Detector", "We evaluate it on a dataset.", "Experimental study"),
             ("article", "Thoughts on keys", "", "Other research"),
+            ("article", "Keys", "We propose a scheme for key exchange.", "Proposed method"),
+            ("article", "Keys", "This paper presents a firewall.", "Proposed method"),
+            ("article", "A novel intrusion detection framework", "", "Proposed method"),
+            ("article", "Detector", "We propose a model. It achieves 99% accuracy.", "Experimental study"),
+            ("article", "Detector", "The proposed model achieved a high detection rate.", "Experimental study"),
         ]
         for kind, title, abstract, expected in cases:
             with self.subTest(title=title, abstract=abstract):
@@ -168,6 +173,16 @@ class ClientTests(unittest.TestCase):
         for key, expected in ((None, "Set OPENALEX_API_KEY"), ("k", "Try again tomorrow")):
             with self.subTest(key=key), self.assertRaisesRegex(SearchError, expected):
                 fetch_works("malware", key, session=session)
+
+    def test_requests_only_the_fields_it_reads(self):
+        session = mock.Mock()
+        session.get.return_value = mock.Mock(status_code=200, json=mock.Mock(return_value={"results": []}))
+        fetch_works("malware", session=session)
+        fields = session.get.call_args.kwargs["params"]["select"].split(",")
+        for name in ("title", "type", "is_retracted", "is_paratext", "abstract_inverted_index", "primary_location",
+                     "topics", "authorships", "publication_year", "cited_by_count", "doi", "id"):
+            with self.subTest(name=name):
+                self.assertIn(name, fields)
 
     def test_bad_replies(self):
         for status in (401, 403, 429, 500, 503, 200):

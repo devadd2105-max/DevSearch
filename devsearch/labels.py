@@ -63,8 +63,14 @@ def study_type(work_type, title, abstract):
         return "Observational study"
     if re.search(r"\ba survey\b|survey (of|on)\b", heading):
         return "Review or survey"
-    if re.search(r"\bexperiment|we (evaluate|implement|test|conducted)|results show|empirical evaluation|dataset|testbed|simulation|accuracy of", text):
+    if re.search(r"\bexperiment|we (evaluate|implement|test|conducted)|results show|empirical evaluation|dataset|testbed|simulation|accuracy of|(achieves?|achieved|achieving) (an? )?(\S+ ){0,3}(accuracy|precision|recall|detection rate)|"
+                 r"\bwe (analy[sz]ed?|measured?|compared?)\b|performance evaluation", text):
         return "Experimental study"
+    # A technique is put forward, but the abstract does not say it was tested.
+    if re.search(r"\b(we|this (paper|study|article|work|research)) (propose|present|introduce|design|develop)s?\b|"
+                 r"\b(a|an) (novel|new|proposed) (\w+[ -]){0,3}(method|approach|framework|model|system|technique|scheme)\b|"
+                 r"\bproposed (method|approach|framework|model|system|technique|scheme)\b", text):
+        return "Proposed method"
     return "Other research"
 
 
