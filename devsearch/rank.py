@@ -26,8 +26,15 @@ def bm25(query, documents, k1=1.5, b=0.75):
     return scores
 
 
+ABSTRACT_BONUS = 0.08
+
+
 def rank(query, papers):
-    """Blend our BM25 score, OpenAlex's order and a small citation boost."""
+    """Blend our BM25 score, OpenAlex's order, a small citation boost and a bonus for having an abstract.
+
+    Without an abstract there is nothing to quote and little to judge the paper by.
+    The bonus is small, so it only decides between papers of similar relevance.
+    """
     if not papers:
         return []
     # The title is repeated so that a title match counts three times.
@@ -39,7 +46,8 @@ def rank(query, papers):
         paper["score"] = round(
             0.65 * score / best
             + 0.25 * (1 - position / len(papers))
-            + 0.10 * math.log1p(paper["citations"]) / most_cited,
+            + 0.10 * math.log1p(paper["citations"]) / most_cited
+            + (ABSTRACT_BONUS if paper["abstract"] else 0),
             4,
         )
     return sorted(papers, key=lambda p: p["score"], reverse=True)

@@ -67,7 +67,8 @@ def to_paper(work):
     }
 
 
-def process(query, works):
+def unique_papers(works):
+    """Clean, filtered and de-duplicated papers, still in OpenAlex's order."""
     seen, papers = set(), []
     for work in works if isinstance(works, list) else []:
         paper = to_paper(work)
@@ -79,7 +80,11 @@ def process(query, works):
             continue
         seen.add(key)
         papers.append(paper)
-    ranked = rank(query, papers)
+    return papers
+
+
+def process(query, works):
+    ranked = rank(query, unique_papers(works))
     for paper in ranked:
         paper["evidence"] = best_sentence(query, paper.pop("abstract"))
     return ranked

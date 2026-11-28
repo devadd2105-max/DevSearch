@@ -26,7 +26,8 @@ Never put the key in the code or commit it to GitHub.
 
 1. Fetches up to 100 candidates from OpenAlex, limited to research-type records.
 2. Drops retracted, non-cybersecurity and duplicate records (`labels.py`, `pipeline.py`).
-3. Re-ranks them: 65% BM25 (written from scratch), 25% OpenAlex order, 10% citations.
+3. Re-ranks them: 65% BM25 (written from scratch), 25% OpenAlex order, 10% citations,
+   plus a small bonus for papers with an abstract.
 4. Labels evidence type and publication status, and quotes one abstract sentence.
 
 ## Testing
@@ -34,6 +35,17 @@ Never put the key in the code or commit it to GitHub.
 - Unit and fuzz tests: `python -m unittest discover -s tests -t .` (includes 500 randomly damaged records)
 - The server caches results for an hour, merges identical simultaneous searches and allows
   30 searches per visitor per minute.
+
+## Measuring accuracy
+
+```bash
+python evaluate.py collect   # writes evaluation.csv (needs OPENALEX_API_KEY)
+# Fill in the "relevant" and "label_correct" columns with y or n, judging each paper yourself.
+python evaluate.py score
+```
+
+It compares the top 5 results of DevSearch's ranking with OpenAlex's own order for 10 searches.
+Both use the same filtered papers, so the comparison measures the ranking only.
 
 ## Limits
 
