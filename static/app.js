@@ -52,6 +52,8 @@ function card(p) {
     const quote = el("figure");
     quote.append(el("figcaption", "Closest sentence in the abstract"), el("blockquote", p.evidence));
     item.append(quote);
+  } else {
+    item.append(el("p", "No abstract sentence to show. Open the paper to read it.", "meta"));
   }
 
   const copy = el("button", "Copy citation", "copy");

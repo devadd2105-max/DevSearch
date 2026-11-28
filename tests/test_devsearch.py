@@ -61,6 +61,17 @@ class LabelTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(is_cybersecurity(title, "", []), title in yes)
 
+    def test_real_world_false_positives(self):
+        """Wording that let off-topic papers through in a live search."""
+        for title in ("Climate threats and food security vulnerability", "Social engineering in Singapore",
+                      "Confucian ideology and social engineering", "Food security: attack on hunger networks"):
+            with self.subTest(title=title):
+                self.assertFalse(is_cybersecurity(title, "", []))
+        for title in ("Social engineering attacks on staff", "Web server vulnerability study",
+                      "Zero trust migration", "How hackers work"):
+            with self.subTest(title=title):
+                self.assertTrue(is_cybersecurity(title, "", []))
+
     def test_retraction_titles(self):
         yes = ["RETRACTED: Filters", "Retracted article: Filters", "[RETRACTED] Filters",
                "Retraction Note: Filters", "Withdrawn: Filters", "Retraction of: Filters"]

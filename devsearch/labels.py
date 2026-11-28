@@ -6,23 +6,29 @@ from .text import tokenize
 # One strong phrase is enough to count as cybersecurity.
 STRONG = re.compile(
     r"cyber(?!bully|netic)|malware|ransomware|phishing|botnet|spyware|intrusion detection|network security|"
-    r"information security|computer security|software security|web security|cryptograph|encryption|"
-    r"sql injection|cross-site|zero[- ]day|denial[- ]of[- ]service|\bddos\b|penetration test|"
-    r"social engineering|access control|side[- ]channel|threat intelligence|authentication protocol|"
-    r"password|firewall|adversarial attack",
+    r"information security|computer security|software security|web security|iot security|cryptograph|encryption|"
+    r"sql injection|cross-site|zero[- ]day|zero[- ]trust|denial[- ]of[- ]service|\bddos\b|penetration test|"
+    r"access control|side[- ]channel|threat intelligence|authentication protocol|man[- ]in[- ]the[- ]middle|"
+    r"data breach|\bhack(er|ers|ing)\b|password|firewall|adversarial attack",
     re.I,
 )
-# Weaker words are ambiguous ("food security"), so two different ones are needed.
-WEAK = ("security", "attack", "vulnerability", "threat", "privacy", "exploit", "breach",
-        "network", "software", "computer", "authentication", "protocol")
+# Otherwise a security word needs a computing word beside it. "Food security" and its
+# "threats" and "vulnerability" must not count.
+SECURITY = {"security", "attack", "vulnerability", "threat", "privacy", "exploit", "breach"}
+COMPUTING = set(tokenize("computer computing software internet web server authentication firmware "
+                         "online digital malicious email iot"))
+# "Social engineering" is also a sociology term, so it needs a sign of deception or attack.
+DECEPTION = re.compile(r"\b(attack|attacks|attacker|attackers|scam|scams|fraud|deception|victims?)\b", re.I)
 
 
 def is_cybersecurity(title, abstract, topics):
     text = " ".join([title, abstract, *topics])
     if STRONG.search(text):
         return True
+    if re.search(r"social engineering", text, re.I) and DECEPTION.search(text):
+        return True
     words = set(tokenize(text))
-    return "security" in words and len(words & set(WEAK)) >= 2
+    return bool(words & SECURITY) and bool(words & COMPUTING)
 
 
 RETRACTION_TITLE = re.compile(
@@ -50,7 +56,7 @@ def study_type(work_type, title, abstract):
         return "Observational study"
     if re.search(r"\ba survey\b|survey (of|on)\b", heading):
         return "Review or survey"
-    if re.search(r"\bexperiment|we evaluate|we implement|dataset|testbed|simulation|accuracy of", text):
+    if re.search(r"\bexperiment|we (evaluate|implement|test|conducted)|results show|empirical evaluation|dataset|testbed|simulation|accuracy of", text):
         return "Experimental study"
     return "Other research"
 
