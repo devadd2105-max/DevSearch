@@ -147,6 +147,13 @@ class ClientTests(unittest.TestCase):
             fetch_works("malware", "SECRET", session=session)
         self.assertNotIn("SECRET", str(caught.exception))
 
+    def test_limit_message_depends_on_key(self):
+        session = mock.Mock()
+        session.get.return_value = mock.Mock(status_code=429)
+        for key, expected in ((None, "Set OPENALEX_API_KEY"), ("k", "Try again tomorrow")):
+            with self.subTest(key=key), self.assertRaisesRegex(SearchError, expected):
+                fetch_works("malware", key, session=session)
+
     def test_bad_replies(self):
         for status in (401, 403, 429, 500, 503, 200):
             session = mock.Mock()

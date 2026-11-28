@@ -22,6 +22,8 @@ def fetch_works(query, api_key=None, per_page=100, session=requests):
         response = session.get(API_URL, params=params, timeout=15)
     except requests.RequestException:
         raise SearchError("Could not reach OpenAlex. Check your connection and try again.") from None
+    if response.status_code == 429 and not api_key:
+        raise SearchError("OpenAlex refused a search without a key. Set OPENALEX_API_KEY and restart DevSearch.")
     if response.status_code == 429:
         raise SearchError("The daily OpenAlex allowance is used up. Try again tomorrow.")
     if response.status_code in (401, 403):
