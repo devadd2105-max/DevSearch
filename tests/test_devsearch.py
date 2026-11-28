@@ -72,6 +72,10 @@ class LabelTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertTrue(is_cybersecurity(title, "", []))
 
+    def test_unrelated_words_in_different_sentences(self):
+        abstract = "Food security faces a threat. We used computer models and online data."
+        self.assertFalse(is_cybersecurity("Climate change and food security", abstract, []))
+
     def test_retraction_titles(self):
         yes = ["RETRACTED: Filters", "Retracted article: Filters", "[RETRACTED] Filters",
                "Retraction Note: Filters", "Withdrawn: Filters", "Retraction of: Filters"]

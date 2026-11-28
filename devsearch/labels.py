@@ -21,14 +21,21 @@ COMPUTING = set(tokenize("computer computing software internet web server authen
 DECEPTION = re.compile(r"\b(attack|attacks|attacker|attackers|scam|scams|fraud|deception|victims?)\b", re.I)
 
 
+OTHER_SECURITY = re.compile(r"\b(food|soil|water|energy|social|job|income|livelihood|nutrition) security\b", re.I)
+
+
 def is_cybersecurity(title, abstract, topics):
     text = " ".join([title, abstract, *topics])
     if STRONG.search(text):
         return True
     if re.search(r"social engineering", text, re.I) and DECEPTION.search(text):
         return True
-    words = set(tokenize(text))
-    return bool(words & SECURITY) and bool(words & COMPUTING)
+    # Both words must be in the same sentence, ignoring other meanings of "security".
+    for sentence in re.split(r"(?<=[.!?])\s+", ". ".join([title, abstract, *topics])):
+        words = set(tokenize(OTHER_SECURITY.sub(" ", sentence)))
+        if words & SECURITY and words & COMPUTING:
+            return True
+    return False
 
 
 RETRACTION_TITLE = re.compile(
