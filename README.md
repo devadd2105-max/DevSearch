@@ -1,0 +1,46 @@
+# DevSearch
+
+Evidence search for cybersecurity research. Every result shows what kind of study it is,
+where it was published and the abstract sentence closest to your search.
+
+## Run it
+
+1. Get a free API key at https://openalex.org/settings/api
+2. In this folder:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+export OPENALEX_API_KEY="your-key" # Windows PowerShell: $env:OPENALEX_API_KEY="your-key"
+python app.py
+```
+
+3. Open http://127.0.0.1:5000
+
+Run the tests with `python -m unittest discover -s tests -t .`
+
+Never put the key in the code or commit it to GitHub.
+
+## How it works
+
+1. Fetches up to 100 candidates from OpenAlex, limited to research-type records.
+2. Drops retracted, non-cybersecurity and duplicate records (`labels.py`, `pipeline.py`).
+3. Re-ranks them: 65% BM25 (written from scratch), 25% OpenAlex order, 10% citations.
+4. Labels evidence type and publication status, and quotes one abstract sentence.
+
+## Limits
+
+- Labels come from keyword rules and can be wrong.
+- OpenAlex cannot confirm peer review, and its retraction flags may be incomplete.
+- The cybersecurity filter can miss relevant papers or let others through.
+- The quoted sentence matches your words. It does not mean the paper supports your claim.
+- Only the abstract is read, not the full paper.
+
+## Roadmap
+
+- [ ] Measure ranking quality on about 50 hand-labelled queries against OpenAlex's own order
+- [ ] Semantic search with embeddings
+- [ ] Trained study-type classifier to replace the keyword rules
+- [ ] Claim checker: supports, disputes or unclear
+- [ ] Deploy with a production server and rate limiting

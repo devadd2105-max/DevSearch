@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevSearch: cybersecurity evidence search</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>Dev<span>Search</span></h1>
+  <p class="tagline">Cybersecurity research, with the type of evidence shown on every result.</p>
+  <form id="form" role="search">
+    <input id="q" type="search" placeholder="e.g. phishing awareness training effectiveness"
+           minlength="3" maxlength="200" required aria-label="Search cybersecurity research">
+    <button>Search</button>
+  </form>
+  <div class="controls">
+    <label>Evidence type
+      <select id="type">
+        <option value="">All</option>
+        <option>Systematic review</option><option>Review or survey</option>
+        <option>Experimental study</option><option>Observational study</option>
+        <option>Thesis</option><option>Other research</option>
+      </select>
+    </label>
+    <label><input id="published" type="checkbox"> Journal or conference only</label>
+  </div>
+  <p id="message" role="status"></p>
+  <ol id="results"></ol>
+  <footer>Data from OpenAlex. Records marked as retracted are removed. Labels are automatic estimates
+    and a listed paper is not proof that a claim is true. Read the source.</footer>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
