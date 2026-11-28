@@ -7,6 +7,7 @@ let visible = PAGE;
 let latest = 0;
 let controller = null;
 let lastQuery = "";
+let seconds = "0.00";
 
 // textContent only: paper data is never treated as HTML.
 function el(tag, text, className) {
@@ -20,6 +21,15 @@ function citation(p) {
   const authors = p.authors.length > 6 ? `${p.authors.slice(0, 6).join(", ")}, et al.` : p.authors.join(", ");
   const parts = [authors, p.year ? `(${p.year})` : "", p.title, p.venue, p.url];
   return parts.filter(Boolean).map((s) => s.replace(/\.$/, "")).join(". ");
+}
+
+// Bold the searched words, building text nodes so nothing is read as HTML.
+function highlight(node, text) {
+  const words = lastQuery.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+  if (!words.length) { node.textContent = text; return node; }
+  const pattern = new RegExp(`\\b((?:${words.join("|")})[a-z]*)`, "gi");
+  text.split(pattern).forEach((part, i) => node.append(i % 2 ? el("b", part) : part));
+  return node;
 }
 
 function card(p) {
@@ -43,18 +53,26 @@ function card(p) {
 
   const meta = el("p", "", "meta");
   const names = p.authors.slice(0, 3).join(", ") + (p.authors.length > 3 ? " and others" : "");
-  for (const value of [names, p.year, p.venue, `${p.citations.toLocaleString()} citation${p.citations === 1 ? "" : "s"}`]) {
+  for (const value of [names, p.year, `${p.citations.toLocaleString()} citation${p.citations === 1 ? "" : "s"}`]) {
     if (value) meta.append(el("span", String(value)));
   }
 
-  item.append(labels, heading, meta);
+  const source = el("div", "", "source");
+  const venue = el("div");
+  let host = "";
+  try { host = new URL(p.url).hostname.replace(/^www\./, ""); } catch { /* no link */ }
+  venue.append(el("span", p.venue || "Source not named", "venue"), el("span", host, "host"));
+  const mark = el("span", (p.venue || p.title).trim().charAt(0).toUpperCase(), "mark");
+  mark.setAttribute("aria-hidden", "true");
+  source.append(mark, venue);
+
+  item.append(source, heading);
   if (p.evidence) {
-    const quote = el("figure");
-    quote.append(el("figcaption", "Closest sentence in the abstract"), el("blockquote", p.evidence));
-    item.append(quote);
+    item.append(highlight(el("p", "", "snippet"), p.evidence));
   } else {
-    item.append(el("p", "No abstract sentence to show. Open the paper to read it.", "meta"));
+    item.append(el("p", "No abstract sentence to show. Open the paper to read it.", "snippet missing"));
   }
+  item.append(labels, meta);
 
   const copy = el("button", "Copy citation", "copy");
   copy.type = "button";
@@ -67,7 +85,7 @@ function card(p) {
     }
     setTimeout(() => { copy.textContent = "Copy citation"; }, 2000);
   });
-  item.append(copy);
+  meta.after(copy);
   return item;
 }
 
@@ -100,15 +118,15 @@ function resetFilters() {
 
 // The bar shows the mix of evidence in the whole result set and doubles as a filter.
 function drawMix() {
-  const buttons = TYPES.map((type) => [type, results.filter((p) => p.study_type === type).length])
+  const counts = TYPES.map((type) => [type, results.filter((p) => p.study_type === type).length]);
+  const buttons = [["", results.length], ...counts]
     .filter(([, n]) => n)
     .map(([type, n]) => {
       const button = el("button");
       button.type = "button";
       button.dataset.type = type;
       button.setAttribute("aria-pressed", String($("type").value === type));
-      button.style.flexGrow = n;
-      button.append(el("b", String(n)), el("span", type));
+      button.append(el("span", type || "All"), el("small", String(n)));
       button.addEventListener("click", () => {
         $("type").value = $("type").value === type ? "" : type;
         update();
@@ -116,7 +134,9 @@ function drawMix() {
       });
       return button;
     });
+  const scrolled = $("mix").scrollLeft;
   $("mix").replaceChildren(...buttons);
+  $("mix").scrollLeft = scrolled;
 }
 
 function render() {
@@ -125,9 +145,8 @@ function render() {
   $("results").replaceChildren(...shown.slice(0, visible).map(card));
   $("more").hidden = shown.length <= visible;
   const noun = results.length === 1 ? "result" : "results";
-  $("count").textContent = shown.length === results.length
-    ? `${results.length} ${noun} for “${lastQuery}”`
-    : `${shown.length} of ${results.length} ${noun} for “${lastQuery}”`;
+  const total = shown.length === results.length ? `${results.length}` : `${shown.length} of ${results.length}`;
+  $("count").textContent = `${total} ${noun} for “${lastQuery}” (${seconds} seconds)`;
   $("controls").hidden = !results.length;
   if (!results.length) {
     showNotice("No cybersecurity research found for this search. Try broader words or check the spelling.");
@@ -153,6 +172,7 @@ function showHome() {
   controller?.abort();
   results = [];
   $("q").value = "";
+  $("clear").hidden = true;
   document.body.classList.remove("searched");
   $("intro").hidden = false;
   $("output").hidden = true;
@@ -162,6 +182,7 @@ function showHome() {
 async function search(raw, remember = true) {
   const query = raw.trim().replace(/\s+/g, " ");
   $("q").value = query;
+  $("clear").hidden = !query;
   const ticket = ++latest;
   controller?.abort();
   controller = new AbortController();
@@ -180,6 +201,7 @@ async function search(raw, remember = true) {
   document.title = `${query} - DevSearch`;
   if (remember) history.pushState(null, "", `?q=${encodeURIComponent(query)}`);
 
+  const started = performance.now();
   const fail = (message) => {
     setBusy(false);
     $("count").textContent = "Search did not finish";
@@ -192,6 +214,7 @@ async function search(raw, remember = true) {
     if (ticket !== latest) return;
     if (!response.ok) return fail(data.error);
     results = data.results;
+    seconds = ((performance.now() - started) / 1000).toFixed(2);
     setBusy(false);
     update();
   } catch {
@@ -215,7 +238,15 @@ $("form").addEventListener("submit", (event) => {
   }
   search($("q").value);
 });
-$("q").addEventListener("input", () => $("q").setCustomValidity(""));
+$("q").addEventListener("input", () => {
+  $("q").setCustomValidity("");
+  $("clear").hidden = !$("q").value;
+});
+$("clear").addEventListener("click", () => {
+  $("q").value = "";
+  $("clear").hidden = true;
+  $("q").focus();
+});
 $("examples").addEventListener("click", (event) => {
   if (event.target.tagName === "BUTTON") search(event.target.textContent);
 });

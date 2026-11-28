@@ -10,29 +10,28 @@
 </head>
 <body>
 <header class="masthead">
-  <div class="wrap">
-    <a class="brand" href="/"><img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="30" height="30">DevSearch</a>
-    <h1>Check the research behind a cybersecurity claim</h1>
-    <p class="lede">Every result shows what kind of study it is and where it appeared.</p>
-    <form id="form" role="search" action="/">
-      <input id="q" name="q" type="search" placeholder="e.g. password reuse"
-             minlength="3" maxlength="200" required autocomplete="off" aria-label="Search cybersecurity research">
-      <button type="submit">Search</button>
-    </form>
-    <p class="examples" id="examples">Try
-      <button type="button">phishing awareness training</button>
-      <button type="button">password reuse</button>
-      <button type="button">ransomware detection</button>
-      <button type="button">zero trust architecture</button>
-    </p>
+  <a class="brand" href="/"><img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="40" height="40"><span>DevSearch</span></a>
+  <h1>Search cybersecurity research and see the evidence behind it</h1>
+  <form id="form" role="search" action="/">
+    <svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    <input id="q" name="q" type="search" placeholder="Search research" minlength="3" maxlength="200"
+           required autocomplete="off" aria-label="Search cybersecurity research">
+    <button type="button" id="clear" aria-label="Clear search" hidden>&#10005;</button>
+    <button type="submit" id="go">Search</button>
+  </form>
+  <div class="examples" id="examples">
+    <button type="button">phishing awareness training</button>
+    <button type="button">password reuse</button>
+    <button type="button">ransomware detection</button>
+    <button type="button">zero trust architecture</button>
   </div>
 </header>
 
-<main class="wrap">
+<main>
   <noscript><p>DevSearch needs JavaScript to show results.</p></noscript>
 
-  <section id="intro" aria-labelledby="intro-title">
-    <h2 id="intro-title">How to read a result</h2>
+  <details id="intro">
+    <summary>What do the evidence types mean?</summary>
     <dl class="key">
       <div data-type="Systematic review"><dt>Systematic review</dt><dd>Gathers and weighs many studies using a stated method.</dd></div>
       <div data-type="Review or survey"><dt>Review or survey</dt><dd>Summarises earlier work, often less formally.</dd></div>
@@ -41,38 +40,32 @@
       <div data-type="Thesis"><dt>Thesis</dt><dd>Examined university work, usually not journal peer-reviewed.</dd></div>
       <div data-type="Other research"><dt>Other research</dt><dd>The wording did not show which kind it is.</dd></div>
     </dl>
-  </section>
+  </details>
 
-  <section id="output" hidden aria-labelledby="count">
-    <div class="summary">
-      <p id="count" role="status" aria-live="polite"></p>
-      <div id="mix" class="mix" role="group" aria-label="Results by evidence type. Choose one to filter."></div>
-    </div>
+  <section id="output" hidden aria-label="Search results">
+    <div id="mix" class="tabs" role="group" aria-label="Filter by evidence type"></div>
     <div class="controls" id="controls">
-      <label>Evidence type <select id="type"><option value="">All types</option></select></label>
-      <label>Published
-        <select id="since"><option value="">Any year</option><option value="2">Last 2 years</option>
-          <option value="5">Last 5 years</option><option value="10">Last 10 years</option></select>
-      </label>
-      <label>Sort by
-        <select id="sort"><option value="score">Best match</option><option value="year">Newest</option>
-          <option value="citations">Most cited</option></select>
-      </label>
-      <label class="check"><input id="published" type="checkbox"> Journal or conference only</label>
+      <select id="type" hidden aria-label="Evidence type"><option value="">All types</option></select>
+      <select id="since" aria-label="Publication date"><option value="">Any time</option><option value="2">Last 2 years</option>
+        <option value="5">Last 5 years</option><option value="10">Last 10 years</option></select>
+      <select id="sort" aria-label="Sort by"><option value="score">Best match</option><option value="year">Newest first</option>
+        <option value="citations">Most cited</option></select>
+      <label><input id="published" type="checkbox"> Journal or conference only</label>
     </div>
+    <p id="count" role="status" aria-live="polite"></p>
     <div id="notice" class="notice" hidden>
       <p id="notice-text"></p>
       <button type="button" id="notice-action"></button>
     </div>
     <ol id="results"></ol>
-    <button type="button" id="more" class="secondary" hidden>Show more results</button>
+    <button type="button" id="more" hidden>More results</button>
   </section>
 </main>
 
-<footer class="wrap">
+<footer>
   <p>Data from <a href="https://openalex.org" rel="noopener noreferrer">OpenAlex</a>. Records marked as retracted are removed.
-    Labels are automatic estimates, and a listed paper is not proof that a claim is true. Read the source.</p>
-  <p>Press <kbd>/</kbd> to jump to the search box.</p>
+    Labels are automatic estimates, and a listed paper is not proof that a claim is true.</p>
+  <p>Press <kbd>/</kbd> to search.</p>
 </footer>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
