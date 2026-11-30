@@ -54,6 +54,10 @@ class LabelFixes(unittest.TestCase):
         editorial = "This issue covers utility financial and cyber-physical resilience, and water reuse."
         self.assertFalse(is_cybersecurity("Sheet Cake for Standards", editorial, []))
         self.assertTrue(is_cybersecurity("Attacks on cyber-physical systems", "", []))
+        # Journals often use a typographic dash, which the live record did.
+        for dash in "\u2010\u2011\u2012\u2013\u2014":
+            with self.subTest(dash=ascii(dash)):
+                self.assertFalse(is_cybersecurity("Sheet Cake", editorial.replace("-", dash), []))
 
 
 class SearchHelpFixes(unittest.TestCase):

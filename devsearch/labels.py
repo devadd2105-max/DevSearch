@@ -5,7 +5,7 @@ from .text import tokenize
 
 # One strong phrase is enough to count as cybersecurity.
 STRONG = re.compile(
-    r"cyber(?!bully|netic|[- ]?physical)|malware|ransomware|phishing|botnet|spyware|intrusion detection|network security|"
+    r"cyber(?!bully|netic|[ \-\u2010-\u2015]?physical)|malware|ransomware|phishing|botnet|spyware|intrusion detection|network security|"
     r"information security|computer security|software security|web security|iot security|cryptograph|encryption|"
     r"sql injection|cross-site|zero[- ]day|zero[- ]trust|denial[- ]of[- ]service|\bddos\b|penetration test|"
     r"access control|side[- ]channel|threat intelligence|authentication protocol|man[- ]in[- ]the[- ]middle|"
@@ -25,7 +25,7 @@ OTHER_SECURITY = re.compile(r"\b(food|soil|water|energy|social|job|income|liveli
 
 
 # "Cyber-physical" names a kind of system, so it needs a security word beside it.
-CYBER_PHYSICAL = re.compile(r"cyber[- ]?physical", re.I)
+CYBER_PHYSICAL = re.compile(r"cyber[ \-\u2010-\u2015]?physical", re.I)
 
 
 def is_cybersecurity(title, abstract, topics):
