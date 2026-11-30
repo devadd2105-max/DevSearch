@@ -114,7 +114,7 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(publication_status(record()), "Published in a journal")
         self.assertEqual(publication_status(record(source="conference")), "Published at a conference")
         self.assertEqual(publication_status(record(kind="preprint")), "Preprint: not peer-reviewed")
-        self.assertEqual(publication_status(record(version="submittedVersion")), "Preprint: not peer-reviewed")
+        self.assertEqual(publication_status(record(version="submittedVersion")), "Peer review not confirmed")
         self.assertIn("thesis", publication_status(record(kind="dissertation")))
         self.assertEqual(publication_status(record(source="repository")), "Peer review not confirmed")
         self.assertEqual(publication_status({}), "Peer review not confirmed")
@@ -142,7 +142,7 @@ class PipelineTests(unittest.TestCase):
     def test_malformed_records_never_crash(self):
         junk = [None, 0, -3, "", "text", [], [None], ["x"], {}, {"a": None}, {"display_name": None}, True, 3.5]
         fields = ["title", "abstract_inverted_index", "primary_location", "topics", "authorships",
-                  "publication_year", "cited_by_count", "doi", "id", "type", "is_retracted"]
+                  "publication_year", "cited_by_count", "doi", "id", "type", "is_retracted", "locations"]
         rng = random.Random(7)
         for number in range(500):
             record = work(f"Malware study {number}", "We evaluate malware.")
@@ -179,7 +179,7 @@ class ClientTests(unittest.TestCase):
         session.get.return_value = mock.Mock(status_code=200, json=mock.Mock(return_value={"results": []}))
         fetch_works("malware", session=session)
         fields = session.get.call_args.kwargs["params"]["select"].split(",")
-        for name in ("title", "type", "is_retracted", "is_paratext", "abstract_inverted_index", "primary_location",
+        for name in ("title", "type", "is_retracted", "is_paratext", "abstract_inverted_index", "primary_location", "locations",
                      "topics", "authorships", "publication_year", "cited_by_count", "doi", "id"):
             with self.subTest(name=name):
                 self.assertIn(name, fields)

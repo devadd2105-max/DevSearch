@@ -5,7 +5,7 @@ from .text import tokenize
 
 # One strong phrase is enough to count as cybersecurity.
 STRONG = re.compile(
-    r"cyber(?!bully|netic)|malware|ransomware|phishing|botnet|spyware|intrusion detection|network security|"
+    r"cyber(?!bully|netic|[- ]?physical)|malware|ransomware|phishing|botnet|spyware|intrusion detection|network security|"
     r"information security|computer security|software security|web security|iot security|cryptograph|encryption|"
     r"sql injection|cross-site|zero[- ]day|zero[- ]trust|denial[- ]of[- ]service|\bddos\b|penetration test|"
     r"access control|side[- ]channel|threat intelligence|authentication protocol|man[- ]in[- ]the[- ]middle|"
@@ -24,6 +24,10 @@ DECEPTION = re.compile(r"\b(attack|attacks|attacker|attackers|scam|scams|fraud|d
 OTHER_SECURITY = re.compile(r"\b(food|soil|water|energy|social|job|income|livelihood|nutrition) security\b", re.I)
 
 
+# "Cyber-physical" names a kind of system, so it needs a security word beside it.
+CYBER_PHYSICAL = re.compile(r"cyber[- ]?physical", re.I)
+
+
 def is_cybersecurity(title, abstract, topics):
     text = " ".join([title, abstract, *topics])
     if STRONG.search(text):
@@ -32,7 +36,7 @@ def is_cybersecurity(title, abstract, topics):
         return True
     # Both words must be in the same sentence, ignoring other meanings of "security".
     for sentence in re.split(r"(?<=[.!?])\s+", ". ".join([title, abstract, *topics])):
-        words = set(tokenize(OTHER_SECURITY.sub(" ", sentence)))
+        words = set(tokenize(CYBER_PHYSICAL.sub("computer", OTHER_SECURITY.sub(" ", sentence))))
         if words & SECURITY and words & COMPUTING:
             return True
     return False
@@ -48,6 +52,22 @@ def is_retracted(work):
     return bool(work.get("is_retracted")) or bool(RETRACTION_TITLE.match(title if isinstance(title, str) else ""))
 
 
+# Words that may sit between "a" and "review", as in "a comprehensive survey".
+QUALIFIER = (r"(?:comprehensive|critical|scoping|narrative|literature|brief|short|concise|detailed|extensive|"
+             r"thorough|recent|technical|holistic|state[- ]of[- ]the[- ]art|mini|taxonomy and)")
+REVIEW_TITLE = re.compile(
+    rf"\b(literature (survey|review)|a review)\b|[:\-\u2013\u2014] ?a survey\b|"
+    rf"\b(a|an) ({QUALIFIER},? (and )?){{1,3}}(survey|review|overview)\b|"
+    rf"\b(scoping|narrative|comprehensive|critical) (survey|review)\b|"
+    rf"[:\-\u2013\u2014] ?reviews? and (challenges|future)"
+)
+# Saying the authors ran an experiment outweighs a mention of the people who took part.
+RAN_EXPERIMENT = re.compile(
+    r"\b(conduct(ed|s)?|ran|run|performed?|carried out)\b[^.]{0,60}?\bexperiments?\b|"
+    r"\b(field|controlled|randomi[sz]ed|laboratory|lab) (experiment|trial)"
+)
+
+
 def study_type(work_type, title, abstract):
     """Return the kind of evidence, judged from the record type and the wording."""
     if work_type == "dissertation":
@@ -56,8 +76,10 @@ def study_type(work_type, title, abstract):
     heading = title.lower()
     if re.search(r"systematic (literature )?review|meta-analysis|systematic mapping", text):
         return "Systematic review"
-    if work_type == "review" or re.search(r"\b(literature (survey|review)|a review)\b|[:\-] a survey\b", heading):
+    if work_type == "review" or REVIEW_TITLE.search(heading):
         return "Review or survey"
+    if RAN_EXPERIMENT.search(text):
+        return "Experimental study"
     # "A survey of 500 employees" is a study of people, not a survey of the literature.
     if re.search(r"\binterview|questionnaire|participants|respondents|measurement study|case study", text):
         return "Observational study"
@@ -74,15 +96,38 @@ def study_type(work_type, title, abstract):
     return "Other research"
 
 
+PREPRINT_SERVERS = re.compile(r"arxiv|ssrn|research square|biorxiv|medrxiv|techrxiv|preprints", re.I)
+
+
 def publication_status(work):
     """Say where it appeared. OpenAlex cannot prove that peer review happened."""
     location = work.get("primary_location") or {}
     source = location.get("source") or {}
-    if work.get("type") == "preprint" or location.get("version") == "submittedVersion":
-        return "Preprint: not peer-reviewed"
-    if work.get("type") == "dissertation":
+    others = work.get("locations") if isinstance(work.get("locations"), list) else []
+    places = [place for place in [location, *others] if isinstance(place, dict)]
+    work_type, version = work.get("type"), location.get("version")
+    if work_type == "dissertation":
         return "Examined thesis, not journal peer review"
-    if location.get("version") == "publishedVersion":
+    at_conference = any(
+        (isinstance(place.get("source"), dict) and place["source"].get("type") == "conference")
+        or place.get("raw_type") == "proceedings-article"
+        for place in places
+    )
+    if work_type == "conference-paper":
+        if at_conference or version == "publishedVersion":
+            return "Published at a conference"
+        return "Conference paper: peer review not confirmed"
+    if work_type == "preprint" or version == "submittedVersion":
+        # A preprint copy of a paper that a conference also lists was published there.
+        if at_conference:
+            return "Published at a conference"
+        # A repository copy (of a book, say) is not proof that something is a preprint.
+        name = source.get("display_name")
+        if (work_type == "preprint" or location.get("raw_type") == "posted-content"
+                or (isinstance(name, str) and PREPRINT_SERVERS.search(name))):
+            return "Preprint: not peer-reviewed"
+        return "Peer review not confirmed"
+    if version == "publishedVersion":
         if source.get("type") == "journal":
             return "Published in a journal"
         if source.get("type") == "conference":

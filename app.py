@@ -5,16 +5,32 @@ import time
 from collections import OrderedDict, deque
 
 from flask import Flask, jsonify, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from devsearch.openalex import SearchError, fetch_works
 from devsearch.pipeline import process
+from devsearch.spelling import suggest
 
 MAX_RESULTS = 50
 CACHE_SIZE = 256
 CACHE_SECONDS = 3600
 RATE_LIMIT = 30  # searches per visitor per minute
+FEW_RESULTS = 5  # below this, look for a typing mistake
 
 app = Flask(__name__)
+
+
+def trust_one_proxy(flask_app, environ=os.environ):
+    """Behind a proxy every visitor has the proxy's address, so they would share one rate limit.
+
+    The forwarded address is only believed where a proxy is known to set it, because
+    anyone connecting directly could invent it.
+    """
+    if environ.get("CODESPACES") == "true" or environ.get("TRUST_PROXY") == "1":
+        flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1, x_proto=0, x_host=0)
+
+
+trust_one_proxy(app)
 
 
 class SearchCache:
@@ -104,7 +120,9 @@ def search():
     if not limiter.allow(request.remote_addr):
         return jsonify(error="Too many searches. Wait a minute, then try again."), 429
     try:
-        return jsonify(results=run_search(query))
+        results = run_search(query)
+        suggestion = suggest(query) if len(results) < FEW_RESULTS else ""
+        return jsonify(results=results, suggestion=suggestion)
     except SearchError as error:
         return jsonify(error=str(error)), 502
     except Exception:

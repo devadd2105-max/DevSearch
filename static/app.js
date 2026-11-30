@@ -8,6 +8,10 @@ let latest = 0;
 let controller = null;
 let lastQuery = "";
 let seconds = "0.00";
+let suggestion = "";
+// Common words are not worth bolding.
+const SKIP = new Set(("a an and are as at be by can do does for from how in is it of on or that the this to " +
+  "was were what when which who why will with").split(" "));
 
 // textContent only: paper data is never treated as HTML.
 function el(tag, text, className) {
@@ -25,7 +29,7 @@ function citation(p) {
 
 // Bold the searched words, building text nodes so nothing is read as HTML.
 function highlight(node, text) {
-  const words = lastQuery.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+  const words = (lastQuery.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((w) => !SKIP.has(w));
   if (!words.length) { node.textContent = text; return node; }
   const pattern = new RegExp(`\\b((?:${words.join("|")})[a-z]*)`, "gi");
   text.split(pattern).forEach((part, i) => node.append(i % 2 ? el("b", part) : part));
@@ -89,15 +93,19 @@ function card(p) {
   return item;
 }
 
-function filtered() {
-  const type = $("type").value;
+// Date and publication filters, before any evidence type is chosen.
+function narrowed() {
   const span = Number($("since").value);
   const from = span ? new Date().getFullYear() - span + 1 : 0;
+  return results.filter((p) => (!from || (p.year || 0) >= from)
+    && (!$("published").checked || p.status.startsWith("Published")));
+}
+
+function filtered() {
+  const type = $("type").value;
   const sort = $("sort").value;
-  return results
-    .filter((p) => (!type || p.study_type === type)
-      && (!from || (p.year || 0) >= from)
-      && (!$("published").checked || p.status.startsWith("Published")))
+  return narrowed()
+    .filter((p) => !type || p.study_type === type)
     .sort((a, b) => (b[sort] || 0) - (a[sort] || 0));
 }
 
@@ -116,11 +124,13 @@ function resetFilters() {
   $("published").checked = false;
 }
 
-// The bar shows the mix of evidence in the whole result set and doubles as a filter.
+// The bar shows the mix of evidence under the other filters and doubles as a filter.
 function drawMix() {
-  const counts = TYPES.map((type) => [type, results.filter((p) => p.study_type === type).length]);
-  const buttons = [["", results.length], ...counts]
-    .filter(([, n]) => n)
+  const pool = narrowed();
+  const counts = TYPES.map((type) => [type, pool.filter((p) => p.study_type === type).length]);
+  // The chosen tab stays, even at zero, so it can always be switched off.
+  const buttons = [["", pool.length], ...counts]
+    .filter(([type, n]) => n || type === $("type").value)
     .map(([type, n]) => {
       const button = el("button");
       button.type = "button";
@@ -148,10 +158,14 @@ function render() {
   const total = shown.length === results.length ? `${results.length}` : `${shown.length} of ${results.length}`;
   $("count").textContent = `${total} ${noun} for “${lastQuery}” (${seconds} seconds)`;
   $("controls").hidden = !results.length;
+  $("mix").hidden = !results.length;
+  const retry = suggestion && [`Search for “${suggestion}”`, () => search(suggestion)];
   if (!results.length) {
-    showNotice("No cybersecurity research found for this search. Try broader words or check the spelling.");
+    showNotice("No cybersecurity research found for this search. Try broader words or check the spelling.", ...(retry || []));
   } else if (!shown.length) {
     showNotice("No results match these filters.", "Clear filters", () => { resetFilters(); update(); });
+  } else if (retry) {
+    showNotice("Few results. Did you mean something else?", ...retry);
   } else {
     showNotice("");
   }
@@ -187,6 +201,8 @@ async function search(raw, remember = true) {
   controller?.abort();
   controller = new AbortController();
   results = [];
+  suggestion = "";
+  $("mix").hidden = false;
   lastQuery = query;
   resetFilters();
   document.body.classList.add("searched");
@@ -214,6 +230,7 @@ async function search(raw, remember = true) {
     if (ticket !== latest) return;
     if (!response.ok) return fail(data.error);
     results = data.results;
+    suggestion = data.suggestion || "";
     seconds = ((performance.now() - started) / 1000).toFixed(2);
     setBusy(false);
     update();

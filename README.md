@@ -18,13 +18,16 @@ python app.py
 
 3. Open http://127.0.0.1:5000
 
+In GitHub Codespaces, or with `TRUST_PROXY=1`, the rate limit uses the visitor's forwarded address.
+
 Run the tests with `python -m unittest discover -s tests -t .`
 
 Never put the key in the code or commit it to GitHub.
 
 ## How it works
 
-1. Fetches up to 100 candidates from OpenAlex, limited to research-type records.
+1. Fetches up to 100 candidates from OpenAlex, limited to research-type records,
+   including conference papers.
 2. Drops retracted, non-cybersecurity and duplicate records (`labels.py`, `pipeline.py`).
 3. Re-ranks them: 65% BM25 (written from scratch), 25% OpenAlex order, 10% citations,
    plus a small bonus for papers with an abstract.

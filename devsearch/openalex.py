@@ -2,10 +2,10 @@
 import requests
 
 API_URL = "https://api.openalex.org/works"
-ALLOWED_TYPES = "article|review|preprint|dissertation|report|book-chapter"
+ALLOWED_TYPES = "article|conference-paper|review|preprint|dissertation|report|book-chapter"
 # Ask only for the fields DevSearch reads. Full records are many times larger and slower.
 FIELDS = ("id,doi,title,type,is_retracted,is_paratext,publication_year,cited_by_count,"
-          "primary_location,authorships,topics,abstract_inverted_index")
+          "primary_location,locations,authorships,topics,abstract_inverted_index")
 # One session reuses the connection instead of opening a new one for every search.
 SESSION = requests.Session()
 
