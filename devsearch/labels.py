@@ -9,7 +9,9 @@ STRONG = re.compile(
     r"information security|computer security|software security|web security|iot security|cryptograph|encryption|"
     r"sql injection|cross-site|zero[- ]day|zero[- ]trust|denial[- ]of[- ]service|\bddos\b|penetration test|"
     r"access control|side[- ]channel|threat intelligence|authentication protocol|man[- ]in[- ]the[- ]middle|"
-    r"data breach|\bhack(er|ers|ing)\b|password|firewall|adversarial attack",
+    r"data breach|(?<!growth )(?<!life )\bhack(er|ers|ing)\b|password|firewall|adversarial attack|"
+    r"key[- ]?logg(er|ers|ing)\b|\btrojans? (detection|horse)|hardware trojan|detecting trojans|"
+    r"anonymity network|secure multi[- ]?party|spam (filter|detection)|\bfuzz(ing)? (the )?(\w+ )?(kernel|protocol|firmware|browser)",
     re.I,
 )
 # Otherwise a security word needs a computing word beside it. "Food security" and its
@@ -68,11 +70,26 @@ RAN_EXPERIMENT = re.compile(
 )
 
 
+# Sentences about other people's work say nothing about what this paper did.
+ELSEWHERE = re.compile(r"^\W*(unlike\b|(prior|previous|earlier|existing|other|past) (work|works|stud(y|ies)|research|authors)\b)")
+# "We did not conduct any experiments" must not count as conducting one.
+NEGATED = re.compile(
+    r"\b(not|no|never|without)\b( \w+){0,3}? (experiments?|interviews?|questionnaires?|participants|"
+    r"systematic (literature )?review|meta-analysis|case stud(y|ies))\b"
+)
+
+
+def own_claims(text):
+    """Drop negated phrases and sentences that describe other work."""
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(NEGATED.sub(" ", s) for s in sentences if not ELSEWHERE.match(s))
+
+
 def study_type(work_type, title, abstract):
     """Return the kind of evidence, judged from the record type and the wording."""
     if work_type == "dissertation":
         return "Thesis"
-    text = f"{title} {abstract}".lower()
+    text = f"{title.lower()} {own_claims(abstract.lower())}"
     heading = title.lower()
     if re.search(r"systematic (literature )?review|meta-analysis|systematic mapping", text):
         return "Systematic review"

@@ -19,6 +19,7 @@
     <button type="button" id="clear" aria-label="Clear search" hidden>&#10005;</button>
     <button type="submit" id="go">Search</button>
   </form>
+  <p class="hint" id="hint" role="status" hidden></p>
   <div class="examples" id="examples">
     <button type="button">phishing awareness training</button>
     <button type="button">password reuse</button>
@@ -44,6 +45,7 @@
   </details>
 
   <section id="output" hidden aria-label="Search results">
+    <h2 class="sr-only">Results</h2>
     <div id="mix" class="tabs" role="group" aria-label="Filter by evidence type"></div>
     <div class="controls" id="controls">
       <select id="type" hidden aria-label="Evidence type"><option value="">All types</option></select>
@@ -66,7 +68,7 @@
 <footer>
   <p>Data from <a href="https://openalex.org" rel="noopener noreferrer">OpenAlex</a>. Records marked as retracted are removed.
     Labels are automatic estimates, and a listed paper is not proof that a claim is true.</p>
-  <p>Press <kbd>/</kbd> to search.</p>
+  <p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> (or <kbd>⌘</kbd> <kbd>K</kbd>) to search.</p>
 </footer>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

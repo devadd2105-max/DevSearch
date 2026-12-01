@@ -15,14 +15,20 @@ ransomware response reverse risk router scanning scripting secure security serve
 social software spam spoofing spyware storage survey system testing threat training trojan trust tunnelling
 tunneling usability vehicle verification virus vulnerability website wireless worm zero
 """.split()
-KNOWN = frozenset(VOCABULARY)
+# Real words that sit close to a vocabulary word and must be left alone.
+REAL_WORDS = """
+secret secrets protect protects police crime election elections media engineer engineers forensic tracking
+tunnel secured trusted private privacy detective banking crypto wallet camera drone drones voting servers
+""".split()
+KNOWN = frozenset(VOCABULARY + REAL_WORDS)
 
 
 def suggest(query):
     """Return the query with likely typos fixed, or "" if nothing looks misspelt."""
     def fix(match):
         word = match.group()
-        if len(word) < 5 or word in KNOWN or word.rstrip("s") in KNOWN:
+        stems = {word, word.rstrip("s"), word[:-1] if word.endswith("d") else word}
+        if len(word) < 5 or stems & KNOWN:
             return word
         close = get_close_matches(word, VOCABULARY, n=1, cutoff=0.8)
         return close[0] if close else word

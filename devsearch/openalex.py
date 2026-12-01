@@ -1,4 +1,6 @@
 """Client for the OpenAlex scholarly database."""
+import re
+
 import requests
 
 API_URL = "https://api.openalex.org/works"
@@ -8,6 +10,8 @@ FIELDS = ("id,doi,title,type,is_retracted,is_paratext,publication_year,cited_by_
           "primary_location,locations,authorships,topics,abstract_inverted_index")
 # One session reuses the connection instead of opening a new one for every search.
 SESSION = requests.Session()
+# OpenAlex reads these as search operators and rejects or stalls on many ordinary uses of them.
+OPERATORS = re.compile(r"[*~{}]")
 
 
 class SearchError(Exception):
@@ -15,6 +19,9 @@ class SearchError(Exception):
 
 
 def fetch_works(query, api_key=None, per_page=100, session=SESSION):
+    query = " ".join(OPERATORS.sub(" ", query).split())
+    if not query:
+        return []
     params = {
         "search": query,
         "filter": f"is_retracted:false,type:{ALLOWED_TYPES}",
@@ -34,9 +41,14 @@ def fetch_works(query, api_key=None, per_page=100, session=SESSION):
         raise SearchError("The daily OpenAlex allowance is used up. Try again tomorrow.")
     if response.status_code in (401, 403):
         raise SearchError("OpenAlex rejected the API key. Check OPENALEX_API_KEY.")
+    if response.status_code == 400:
+        raise SearchError("OpenAlex could not understand this search. Try plain words without symbols.")
     if response.status_code != 200:
         raise SearchError(f"OpenAlex returned an error (status {response.status_code}).")
     try:
-        return response.json()["results"]
-    except (ValueError, KeyError):
-        raise SearchError("OpenAlex sent a reply DevSearch could not read.") from None
+        results = response.json()["results"]
+        if isinstance(results, list):
+            return results
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise SearchError("OpenAlex sent a reply DevSearch could not read.")

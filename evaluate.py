@@ -29,15 +29,19 @@ def rows_for(query, works):
     """One row per paper in either top list, so each paper is only judged once."""
     original = unique_papers(works)[:TOP]
     ours = process(query, works)[:TOP]
-    openalex_rank = {p["title"]: i for i, p in enumerate(original, 1)}
-    our_rank = {p["title"]: i for i, p in enumerate(ours, 1)}
-    papers = {p["title"]: p for p in [*ours, *original]}
+    def key(p):
+        return (p["title"], p["url"])
+
+    openalex_rank = {key(p): i for i, p in enumerate(original, 1)}
+    our_rank = {key(p): i for i, p in enumerate(ours, 1)}
+    papers = {key(p): p for p in [*ours, *original]}
     # Alphabetical order hides which ranking chose a paper while you judge it.
     return [
-        {"query": query, "devsearch_rank": our_rank.get(title, ""), "openalex_rank": openalex_rank.get(title, ""),
+        {"query": query, "devsearch_rank": our_rank.get(k, ""), "openalex_rank": openalex_rank.get(k, ""),
          "title": safe_cell(title), "url": paper["url"], "label": paper["study_type"],
          "relevant": "", "label_correct": ""}
-        for title, paper in sorted(papers.items())
+        for k, paper in sorted(papers.items())
+        for title in [k[0]]
     ]
 
 

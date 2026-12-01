@@ -62,7 +62,12 @@ summary { cursor: pointer; color: var(--muted); text-align: center; font-size: .
 .searched .brand img { width: 1.4em; height: 1.4em; flex: none; }
 .searched .brand span { display: none; }
 .searched #form { flex: 0 1 var(--column); min-width: 0; height: 2.9rem; }
-.searched h1, .searched .examples { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.searched h1, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Hidden outright: clipped buttons could still be reached with Tab. */
+.searched .examples { display: none; }
+/* Keeps a focused result from sliding under the sticky bar. */
+html { scroll-padding-top: 6rem; }
+.hint { margin: 1rem 0 0; color: var(--caution); font-size: .9rem; text-align: center; }
 @media (min-width: 70rem) { .searched .brand span { display: inline; } }
 
 .tabs { display: flex; flex-wrap: wrap; column-gap: 1.4rem; border-bottom: 1px solid var(--line); padding-inline: var(--left) 1rem; }

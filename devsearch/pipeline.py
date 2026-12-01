@@ -42,7 +42,7 @@ def safe_url(*candidates):
 def to_paper(work):
     """Return a clean paper, or None if it should not be shown."""
     work = as_dict(work)
-    title = clean(work.get("title"))
+    title = re.sub(r"^title\s*:\s*", "", clean(work.get("title")), flags=re.I)
     if not title or is_retracted({**work, "title": title}) or work.get("is_paratext"):
         return None
     location = as_dict(work.get("primary_location"))
@@ -67,19 +67,34 @@ def to_paper(work):
     }
 
 
+def same_paper(a, b):
+    """Titles already match. Different first authors mean different papers."""
+    if a["url"] and a["url"] == b["url"]:
+        return True
+    if not a["authors"] or not b["authors"]:
+        return True
+    return a["authors"][0].casefold() == b["authors"][0].casefold()
+
+
 def unique_papers(works):
-    """Clean, filtered and de-duplicated papers, still in OpenAlex's order."""
-    seen, papers = set(), []
+    """Clean, filtered and de-duplicated papers, still in OpenAlex's order.
+
+    Of two copies of one paper, the published one is kept.
+    """
+    seen, papers = {}, []
     for work in works if isinstance(works, list) else []:
         paper = to_paper(work)
         if not paper:
             continue
-        # Same title means same paper. Non-Latin titles fall back to the exact text.
+        # Non-Latin titles fall back to the exact text.
         key = " ".join(tokenize(paper["title"])) or paper["title"].casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        papers.append(paper)
+        copies = seen.setdefault(key, [])
+        match = next((i for i in copies if same_paper(papers[i], paper)), None)
+        if match is None:
+            copies.append(len(papers))
+            papers.append(paper)
+        elif paper["status"].startswith("Published") and not papers[match]["status"].startswith("Published"):
+            papers[match] = paper
     return papers
 
 

@@ -1,8 +1,10 @@
 """DevSearch web server. Run with: python app.py"""
+import math
 import os
 import threading
 import time
 from collections import OrderedDict, deque
+from concurrent.futures import Future
 
 from flask import Flask, jsonify, render_template, request
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -44,56 +46,56 @@ class SearchCache:
         self.pending = {}
         self.lock = threading.Lock()
 
-    def _fresh(self, key):
-        entry = self.entries.get(key)
-        if entry and time.monotonic() - entry[0] < CACHE_SECONDS:
-            self.entries.move_to_end(key)
-            return entry[1]
-        return None
-
     def get(self, key, compute):
         with self.lock:
-            value = self._fresh(key)
-            if value is not None:
-                return value
-            key_lock = self.pending.setdefault(key, threading.Lock())
-        with key_lock:
+            entry = self.entries.get(key)
+            if entry and time.monotonic() - entry[0] < CACHE_SECONDS:
+                self.entries.move_to_end(key)
+                return entry[1]
+            shared = self.pending.get(key)
+            if shared is None:
+                mine = self.pending[key] = Future()
+        if shared is not None:
+            return shared.result()  # the same answer, or the same error
+        try:
+            value = compute()
+        except BaseException as error:
             with self.lock:
-                value = self._fresh(key)
-            if value is None:
-                try:
-                    value = compute()
-                    with self.lock:
-                        self.entries[key] = (time.monotonic(), value)
-                        while len(self.entries) > CACHE_SIZE:
-                            self.entries.popitem(last=False)
-                finally:
-                    with self.lock:
-                        self.pending.pop(key, None)
+                self.pending.pop(key, None)
+            mine.set_exception(error)  # errors reach those waiting but are not cached
+            raise
+        with self.lock:
+            self.entries[key] = (time.monotonic(), value)
+            while len(self.entries) > CACHE_SIZE:
+                self.entries.popitem(last=False)
+            self.pending.pop(key, None)
+        mine.set_result(value)
         return value
 
 
 class RateLimiter:
-    def __init__(self, limit=RATE_LIMIT, window=60):
-        self.limit, self.window = limit, window
+    def __init__(self, limit=RATE_LIMIT, window=60, capacity=10_000):
+        self.limit, self.window, self.capacity = limit, window, capacity
         self.clear()
 
     def clear(self):
-        self.hits = {}
+        self.hits = OrderedDict()
         self.lock = threading.Lock()
 
-    def allow(self, who):
+    def wait(self, who):
+        """Record a search. Return 0 if it is allowed, else the seconds to wait."""
         now = time.monotonic()
         with self.lock:
-            if len(self.hits) > 10_000:  # keep memory bounded
-                self.hits.clear()
             recent = self.hits.setdefault(who, deque())
+            self.hits.move_to_end(who)
+            while len(self.hits) > self.capacity:  # forget the least recent visitor only
+                self.hits.popitem(last=False)
             while recent and now - recent[0] >= self.window:
                 recent.popleft()
             if len(recent) >= self.limit:
-                return False
+                return max(1, math.ceil(self.window - (now - recent[0])))
             recent.append(now)
-            return True
+            return 0
 
 
 cache = SearchCache()
@@ -117,17 +119,28 @@ def search():
     query = " ".join(request.args.get("q", "").split()).lower()
     if not 3 <= len(query) <= 200:
         return jsonify(error="Enter between 3 and 200 characters."), 400
-    if not limiter.allow(request.remote_addr):
-        return jsonify(error="Too many searches. Wait a minute, then try again."), 429
+    wait = limiter.wait(request.remote_addr)
+    if wait:
+        return jsonify(error="Too many searches. Wait a minute, then try again."), 429, {"Retry-After": str(wait)}
     try:
         results = run_search(query)
         suggestion = suggest(query) if len(results) < FEW_RESULTS else ""
         return jsonify(results=results, suggestion=suggestion)
     except SearchError as error:
+        # SearchError messages never contain the request URL or the key.
+        app.logger.warning("Upstream search failed: %s", error)
         return jsonify(error=str(error)), 502
     except Exception:
         app.logger.exception("Search failed")
         return jsonify(error="DevSearch hit an unexpected problem. Try another search."), 500
+
+
+@app.errorhandler(404)
+@app.errorhandler(405)
+def api_errors(error):
+    if request.path.startswith("/api/"):
+        return jsonify(error=error.name), error.code
+    return error
 
 
 @app.after_request
@@ -138,6 +151,9 @@ def security_headers(response):
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 

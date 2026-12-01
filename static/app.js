@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 const TYPES = ["Systematic review", "Review or survey", "Experimental study",
   "Observational study", "Proposed method", "Thesis", "Other research"];
 const PAGE = 10;
+const FILTERS = ["type", "since", "sort"];
+let cards = 0;
 let results = [];
 let visible = PAGE;
 let latest = 0;
@@ -45,6 +47,7 @@ function card(p) {
   labels.append(el("span", p.study_type, "kind"), el("span", p.status, published ? "status" : "status caution"));
 
   const heading = el("h3");
+  heading.id = `paper-${++cards}`;
   if (p.url) {
     const link = el("a", p.title);
     link.href = p.url;
@@ -80,6 +83,8 @@ function card(p) {
 
   const copy = el("button", "Copy citation", "copy");
   copy.type = "button";
+  // Screen readers announce which paper each button belongs to.
+  copy.setAttribute("aria-describedby", heading.id);
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(citation(p));
@@ -140,6 +145,7 @@ function drawMix() {
       button.addEventListener("click", () => {
         $("type").value = $("type").value === type ? "" : type;
         update();
+        saveFilters();
         $("mix").querySelector(`[data-type="${type}"]`).focus();
       });
       return button;
@@ -163,7 +169,7 @@ function render() {
   if (!results.length) {
     showNotice("No cybersecurity research found for this search. Try broader words or check the spelling.", ...(retry || []));
   } else if (!shown.length) {
-    showNotice("No results match these filters.", "Clear filters", () => { resetFilters(); update(); });
+    showNotice("No results match these filters.", "Clear filters", () => { resetFilters(); update(); saveFilters(); });
   } else if (retry) {
     showNotice("Few results. Did you mean something else?", ...retry);
   } else {
@@ -174,6 +180,32 @@ function render() {
 function update() {
   visible = PAGE;
   render();
+}
+
+// The filters live in the address, so a reload or a shared link keeps them.
+function saveFilters() {
+  const params = new URLSearchParams({ q: lastQuery });
+  for (const id of FILTERS) {
+    const value = $(id).value;
+    if (value && value !== "score") params.set(id, value);
+  }
+  if ($("published").checked) params.set("published", "1");
+  history.replaceState(null, "", `?${params}`);
+}
+
+// Only values the menus offer are accepted.
+function readFilters(params) {
+  resetFilters();
+  for (const id of FILTERS) {
+    const value = params.get(id);
+    if ([...$(id).options].some((option) => option.value === value)) $(id).value = value;
+  }
+  $("published").checked = params.get("published") === "1";
+}
+
+function showHint(text) {
+  $("hint").textContent = text;
+  $("hint").hidden = !text;
 }
 
 function setBusy(busy) {
@@ -187,13 +219,14 @@ function showHome() {
   results = [];
   $("q").value = "";
   $("clear").hidden = true;
+  showHint("");
   document.body.classList.remove("searched");
   $("intro").hidden = false;
   $("output").hidden = true;
   document.title = "DevSearch: cybersecurity evidence search";
 }
 
-async function search(raw, remember = true) {
+async function search(raw, remember = true, filters = null) {
   const query = raw.trim().replace(/\s+/g, " ");
   $("q").value = query;
   $("clear").hidden = !query;
@@ -205,6 +238,7 @@ async function search(raw, remember = true) {
   $("mix").hidden = false;
   lastQuery = query;
   resetFilters();
+  showHint("");
   document.body.classList.add("searched");
   $("intro").hidden = true;
   $("output").hidden = false;
@@ -215,13 +249,18 @@ async function search(raw, remember = true) {
   setBusy(true);
   $("count").textContent = "Searching...";
   document.title = `${query} - DevSearch`;
-  if (remember) history.pushState(null, "", `?q=${encodeURIComponent(query)}`);
+  // Repeating the current search adds no new history entry.
+  if (remember) {
+    const same = new URLSearchParams(location.search).get("q") === query;
+    history[same ? "replaceState" : "pushState"](null, "", `?q=${encodeURIComponent(query)}`);
+  }
 
   const started = performance.now();
   const fail = (message) => {
     setBusy(false);
+    $("mix").hidden = true;
     $("count").textContent = "Search did not finish";
-    showNotice(message, "Try again", () => search(query, false));
+    showNotice(message, "Try again", () => search(query, false, filters));
   };
 
   try {
@@ -233,16 +272,26 @@ async function search(raw, remember = true) {
     suggestion = data.suggestion || "";
     seconds = ((performance.now() - started) / 1000).toFixed(2);
     setBusy(false);
+    if (filters) readFilters(filters);
     update();
   } catch {
-    if (ticket === latest) fail("DevSearch could not complete the search. Check that the server is still running.");
+    if (ticket === latest) fail("Could not reach DevSearch. Check your connection and try again.");
   }
 }
 
 function fromAddress() {
-  const query = new URLSearchParams(location.search).get("q");
-  if (query && query.trim().length >= 3) search(query.slice(0, 200), false);
-  else showHome();
+  const params = new URLSearchParams(location.search);
+  const query = (params.get("q") || "").trim();
+  if (query.length >= 3) {
+    search(query.slice(0, 200), false, params);
+    return;
+  }
+  showHome();
+  if (query) {
+    $("q").value = query;
+    $("clear").hidden = false;
+    showHint("Enter at least 3 characters.");
+  }
 }
 
 for (const type of TYPES) $("type").append(el("option", type));
@@ -257,6 +306,7 @@ $("form").addEventListener("submit", (event) => {
 });
 $("q").addEventListener("input", () => {
   $("q").setCustomValidity("");
+  showHint("");
   $("clear").hidden = !$("q").value;
 });
 $("clear").addEventListener("click", () => {
@@ -267,7 +317,9 @@ $("clear").addEventListener("click", () => {
 $("examples").addEventListener("click", (event) => {
   if (event.target.tagName === "BUTTON") search(event.target.textContent);
 });
-for (const id of ["type", "since", "sort", "published"]) $(id).addEventListener("change", update);
+for (const id of [...FILTERS, "published"]) {
+  $(id).addEventListener("change", () => { update(); saveFilters(); });
+}
 $("more").addEventListener("click", () => {
   const first = visible;
   visible += PAGE;
@@ -275,7 +327,8 @@ $("more").addEventListener("click", () => {
   $("results").children[first]?.querySelector("a, button")?.focus();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "/" && !event.ctrlKey && !event.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) {
+  // A shortcut with a modifier key cannot be set off by typing or dictation.
+  if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey) {
     event.preventDefault();
     $("q").focus();
   }

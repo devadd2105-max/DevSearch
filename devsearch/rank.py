@@ -27,6 +27,8 @@ def bm25(query, documents, k1=1.5, b=0.75):
 
 
 ABSTRACT_BONUS = 0.08
+# A record naming no venue and never cited is often badly entered.
+THIN_PENALTY = 0.08
 
 
 def rank(query, papers):
@@ -47,7 +49,8 @@ def rank(query, papers):
             0.65 * score / best
             + 0.25 * (1 - position / len(papers))
             + 0.10 * math.log1p(paper["citations"]) / most_cited
-            + (ABSTRACT_BONUS if paper["abstract"] else 0),
+            + (ABSTRACT_BONUS if paper["abstract"] else 0)
+            - (THIN_PENALTY if not paper.get("venue") and not paper["citations"] else 0),
             4,
         )
     return sorted(papers, key=lambda p: p["score"], reverse=True)

@@ -33,6 +33,11 @@ Never put the key in the code or commit it to GitHub.
    plus a small bonus for papers with an abstract.
 4. Labels evidence type and publication status, and quotes one abstract sentence.
 
+## Using it
+
+- `Ctrl+K` (or `Cmd+K`) moves to the search box.
+- Filters are kept in the address, so a filtered view can be reloaded or shared.
+
 ## Testing
 
 - Unit and fuzz tests: `python -m unittest discover -s tests -t .` (includes 500 randomly damaged records)
